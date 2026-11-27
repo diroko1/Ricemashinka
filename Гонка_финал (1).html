@@ -1,0 +1,1885 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Гонка</title>
+<style>
+  html,body{
+    margin:0;height:100%;background:#0b0d10;overflow:hidden;
+    display:flex;align-items:center;justify-content:center;
+    font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+    -webkit-tap-highlight-color:transparent;
+  }
+  canvas#game{
+    display:block;
+    width:min(100vw, calc(100vh * 1000 / 700));
+    height:auto;
+    border-radius:8px;
+    box-shadow:0 0 70px rgba(0,0,0,.9);
+  }
+  :fullscreen canvas#game, :-webkit-full-screen canvas#game{
+    border-radius:0;
+    box-shadow:none;
+    width:min(100vw, calc(100vh * 1000 / 700));
+  }
+
+  /* ---------- кнопка полного экрана ---------- */
+  #fsBtn{
+    position:fixed;top:14px;right:14px;z-index:40;
+    padding:10px 16px;font-size:13px;font-weight:700;font-family:inherit;
+    color:#fff;background:rgba(20,28,40,.75);
+    border:1.5px solid rgba(255,255,255,.25);border-radius:12px;
+    cursor:pointer;transition:all .15s;backdrop-filter:blur(6px);
+    user-select:none;-webkit-user-select:none;
+  }
+  #fsBtn:hover{background:rgba(40,55,80,.9);border-color:rgba(255,255,255,.45)}
+
+  /* ---------- сенсорное управление ---------- */
+  #touch{position:fixed;inset:0;pointer-events:none;display:none;z-index:5}
+  #touch.available{display:block}
+  #touch button{
+    position:absolute;bottom:22px;width:78px;height:78px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.35);
+    background:rgba(255,255,255,.12);
+    color:#fff;font-size:26px;line-height:1;
+    pointer-events:auto;user-select:none;-webkit-user-select:none;
+    touch-action:none;backdrop-filter:blur(4px);
+  }
+  #touch button:active{background:rgba(255,255,255,.35)}
+  #bLeft{left:18px}
+  #bRight{left:108px}
+  #bDown{right:20px;bottom:130px;background:rgba(60,120,255,.28);font-size:24px}
+  #bUp{
+    right:20px;width:100px;height:100px;font-size:22px;font-weight:800;letter-spacing:.05em;
+    background:rgba(50,190,90,.35);border-color:rgba(140,255,170,.45);
+  }
+  #bUp:active{background:rgba(80,230,120,.55)}
+  #bNitro{
+    right:130px;bottom:130px;width:84px;height:84px;
+    font-size:15px;font-weight:800;letter-spacing:.03em;
+    background:rgba(60,110,255,.32);border-color:rgba(120,180,255,.5);
+  }
+  #bNitro:active{background:rgba(100,160,255,.6)}
+
+  /* ---------- оверлеи ---------- */
+  #menu, #results{
+    position:fixed;inset:0;z-index:20;
+    display:flex;align-items:flex-start;justify-content:center;
+    background:rgba(5,8,12,.88);
+    backdrop-filter:blur(8px);
+    padding:26px 16px;overflow-y:auto;
+  }
+  #menu{display:flex}
+  #results{display:none}
+
+  .menu-card{
+    text-align:center;color:#fff;max-width:580px;width:100%;margin:auto;
+  }
+  .menu-card h1{
+    font-size:clamp(34px,8vw,60px);margin:0 0 2px;letter-spacing:.06em;
+    background:linear-gradient(180deg,#fff 30%,#ff8a7a);
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;font-weight:800;
+  }
+  .menu-card .sub{
+    color:#8fa3b8;font-size:14px;margin:0 0 14px;letter-spacing:.04em;
+  }
+
+  .coins-line{
+    display:inline-flex;align-items:center;gap:8px;
+    padding:8px 20px;margin:0 0 20px;
+    background:rgba(255,209,102,.10);
+    border:1.5px solid rgba(255,209,102,.4);border-radius:999px;
+    color:#ffd166;font-weight:800;font-size:17px;
+  }
+
+  .section{margin-bottom:20px}
+  .section-label{
+    font-size:11px;font-weight:700;letter-spacing:.14em;
+    color:#8fa3b8;margin-bottom:9px;text-transform:uppercase;
+  }
+
+  /* трассы */
+  .track-list{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .track-card{
+    flex:1;min-width:150px;max-width:240px;padding:10px;
+    background:rgba(255,255,255,.05);
+    border:2px solid rgba(255,255,255,.12);
+    border-radius:14px;cursor:pointer;
+    transition:all .15s;user-select:none;position:relative;
+  }
+  .track-card:hover{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.3)}
+  .track-card.selected{border-color:#ffd166;background:rgba(255,209,102,.10)}
+  .track-card canvas{
+    display:block;width:100%;height:auto;border-radius:8px;
+    background:#1a2a1e;margin-bottom:7px;
+  }
+  .track-card .track-name{font-weight:700;font-size:15px;margin-bottom:1px}
+  .track-card .track-desc{font-size:12px;color:#8fa3b8}
+  .track-card.selected .track-name{color:#ffd166}
+  .track-card.locked{opacity:.75}
+  .track-card.locked canvas{filter:grayscale(.9) brightness(.55)}
+  .track-card.locked:hover{border-color:rgba(255,209,102,.5)}
+  .track-card .price{
+    position:absolute;top:16px;right:16px;
+    padding:3px 9px;border-radius:999px;
+    background:rgba(10,14,20,.8);border:1px solid rgba(255,209,102,.6);
+    color:#ffd166;font-size:11px;font-weight:800;
+  }
+  .track-card.shake{animation:shake .45s}
+  @keyframes shake{
+    0%,100%{transform:translateX(0)}
+    20%{transform:translateX(-7px)}
+    40%{transform:translateX(7px)}
+    60%{transform:translateX(-5px)}
+    80%{transform:translateX(5px)}
+  }
+
+  /* машины */
+  .car-list{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+
+  .car-card{
+    padding:8px 4px;background:rgba(255,255,255,.05);
+    border:2px solid rgba(255,255,255,.12);border-radius:12px;
+    cursor:pointer;transition:all .15s;user-select:none;
+  }
+  .car-card:hover{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.3)}
+  .car-card.selected{border-color:#ffd166;background:rgba(255,209,102,.10)}
+  .car-card canvas{display:block;width:100%;height:auto;margin-bottom:4px}
+  .car-card .car-name{font-size:12px;font-weight:700}
+  .car-card .car-desc{font-size:10px;color:#8fa3b8;margin-top:1px}
+  .car-card.selected .car-name{color:#ffd166}
+
+  /* сложность */
+  .diff-list{display:flex;gap:8px}
+  .diff-list button{
+    flex:1;padding:12px 8px;font-size:14px;font-weight:700;
+    font-family:inherit;color:#fff;
+    background:rgba(255,255,255,.06);
+    border:2px solid rgba(255,255,255,.12);
+    border-radius:12px;cursor:pointer;transition:all .15s;
+  }
+  .diff-list button:hover{background:rgba(255,255,255,.12)}
+  .diff-list button.selected{border-color:#ffd166;background:rgba(255,209,102,.15);color:#ffd166}
+
+  /* старт */
+  .start-btn{
+    width:100%;padding:17px;margin-top:4px;
+    font-size:20px;font-weight:800;font-family:inherit;letter-spacing:.08em;
+    color:#fff;background:linear-gradient(135deg,#e2352a,#c02020);
+    border:none;border-radius:14px;cursor:pointer;
+    transition:all .15s;
+    box-shadow:0 6px 20px rgba(224,60,60,.35);
+  }
+  .start-btn:hover{transform:translateY(-2px);box-shadow:0 8px 26px rgba(224,60,60,.5)}
+  .start-btn:active{transform:translateY(0)}
+
+  .menu-card .hint{
+    margin-top:18px;color:rgba(255,255,255,.30);font-size:12px;line-height:1.6;
+  }
+
+  /* ---------- результаты ---------- */
+  #results{align-items:center;justify-content:center}
+  .results-card{text-align:center;color:#fff;max-width:440px;width:100%}
+  .results-card h2{font-size:clamp(26px,6vw,40px);margin:0 0 2px;font-weight:800}
+  .rank-big{
+    font-size:clamp(22px,5vw,30px);font-weight:800;color:#ffd166;
+    margin:0 0 6px;letter-spacing:.05em;
+  }
+  .race-info{font-size:12px;color:#8fa3b8;margin:0 0 6px;letter-spacing:.04em}
+  .reward{
+    font-size:17px;font-weight:800;color:#ffd166;margin:0 0 20px;
+  }
+  .standings{display:flex;flex-direction:column;gap:4px;margin-bottom:22px}
+  .standing{
+    display:flex;align-items:center;gap:12px;
+    padding:10px 14px;border-radius:10px;font-size:15px;
+  }
+  .standing.player{background:rgba(255,255,255,.10);font-weight:700}
+  .standing .pos{
+    width:26px;text-align:center;font-weight:800;
+    color:#8fa3b8;flex-shrink:0;
+  }
+  .standing.player .pos{color:#ffd166}
+  .standing .dot{
+    width:13px;height:13px;border-radius:50%;flex-shrink:0;
+    box-shadow:0 0 8px rgba(0,0,0,.5);
+  }
+  .standing .name{flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .standing .time{
+    font-family:ui-monospace,monospace;font-size:13px;color:#8fa3b8;flex-shrink:0;
+  }
+  .standing .time.best{color:#7ddc8a}
+  .result-buttons{display:flex;gap:12px}
+  .result-buttons button{
+    flex:1;padding:14px;font-size:16px;font-weight:700;font-family:inherit;
+    color:#fff;background:rgba(255,255,255,.09);
+    border:1.5px solid rgba(255,255,255,.16);border-radius:12px;
+    cursor:pointer;transition:all .15s;
+  }
+  .result-buttons button:hover{background:rgba(255,255,255,.2)}
+  .result-buttons button.primary{
+    background:rgba(224,60,60,.5);border-color:rgba(224,60,60,.7);
+  }
+  .result-buttons button.primary:hover{background:rgba(224,60,60,.7)}
+</style>
+</head>
+<body>
+<canvas id="game" width="1000" height="700"></canvas>
+
+<button id="fsBtn">&#9974; Полный экран</button>
+
+<div id="touch">
+  <button id="bLeft"  data-k="left">&#9664;</button>
+  <button id="bRight" data-k="right">&#9654;</button>
+  <button id="bDown"  data-k="down">&#9660;</button>
+  <button id="bUp"    data-k="up">ГАЗ</button>
+  <button id="bNitro" data-k="nitro">&#9889; НИТРО</button>
+</div>
+
+<div id="menu">
+  <div class="menu-card">
+    <h1>ГОНКА</h1>
+    <p class="sub">Выбери трассу, машину и сложность</p>
+
+    <div class="coins-line">&#129689; <span id="coinsVal">0</span></div>
+
+    <div class="section">
+      <div class="section-label">Трасса</div>
+      <div class="track-list" id="trackList"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">Машина</div>
+      <div class="car-list">
+        <div class="car-card selected" data-car="balanced">
+          <canvas width="160" height="100"></canvas>
+          <div class="car-name">Баланс</div>
+          <div class="car-desc">Универсал</div>
+        </div>
+        <div class="car-card" data-car="speed">
+          <canvas width="160" height="100"></canvas>
+          <div class="car-name">Скорость</div>
+          <div class="car-desc">Максималка</div>
+        </div>
+        <div class="car-card" data-car="accel">
+          <canvas width="160" height="100"></canvas>
+          <div class="car-name">Разгон</div>
+          <div class="car-desc">Старт и повороты</div>
+        </div>
+        <div class="car-card" data-car="drift">
+          <canvas width="160" height="100"></canvas>
+          <div class="car-name">Дрифт</div>
+          <div class="car-desc">Управляемый занос</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">Сложность</div>
+      <div class="diff-list">
+        <button data-d="easy">Легко</button>
+        <button data-d="normal" class="selected">Средне</button>
+        <button data-d="hard">Сложно</button>
+      </div>
+    </div>
+
+    <button id="startBtn" class="start-btn">СТАРТ</button>
+
+    <p class="hint">WASD / стрелки — газ и руль &middot; SHIFT — нитро &middot; ПРОБЕЛ — ручник &middot; R — заново &middot; F — полный экран</p>
+  </div>
+</div>
+
+<div id="results"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================================================
+   КАНВАС
+   ============================================================ */
+const cv  = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+const CX = W/2, CY = H/2;
+
+/* ============================================================
+   БАЗОВЫЕ ХЕЛПЕРЫ
+   ============================================================ */
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y,     x + w, y + h, r);
+  g.arcTo(x + w, y + h, x,     y + h, r);
+  g.arcTo(x,     y + h, x,     y,     r);
+  g.arcTo(x,     y,     x + w, y,     r);
+  g.closePath();
+}
+
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const f = 1 + amt;
+  r = Math.max(0, Math.min(255, Math.round(r * f)));
+  g = Math.max(0, Math.min(255, Math.round(g * f)));
+  b = Math.max(0, Math.min(255, Math.round(b * f)));
+  return 'rgb(' + r + ',' + g + ',' + b + ')';
+}
+
+function fmt(t) {
+  if (t === null || t === undefined) return '--:--.--';
+  const m  = Math.floor(t / 60);
+  const s  = Math.floor(t % 60);
+  const cs = Math.floor((t * 100) % 100);
+  return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0') + '.' + String(cs).padStart(2,'0');
+}
+
+/* ============================================================
+   ОПРЕДЕЛЕНИЯ ТРАСС
+   ============================================================ */
+const N = 400;
+const TRACKS = [
+  {
+    id: 'oval', name: 'Овал', desc: 'Классика', price: 0,
+    build() {
+      const RX = 310, RY = 215;
+      const trackW = 118;
+      const center = [];
+      for (let i = 0; i < N; i++) {
+        const t = i / N * Math.PI * 2;
+        const k = 1 + 0.12 * Math.sin(3 * t + 0.5);
+        center.push({ x: CX + RX * k * Math.cos(t), y: CY + RY * k * Math.sin(t) });
+      }
+      return { center, TRACK_W: trackW, N };
+    }
+  },
+  {
+    id: 'rings', name: 'Кольца', desc: 'Плавная восьмёрка', price: 150,
+    build() {
+      const RX = 300, RY = 205;
+      const trackW = 110;
+      const center = [];
+      for (let i = 0; i < N; i++) {
+        const t = i / N * Math.PI * 2;
+        const k = 1 + 0.20 * Math.sin(2 * t + 1.2);
+        center.push({ x: CX + RX * k * Math.cos(t), y: CY + RY * k * Math.sin(t) });
+      }
+      return { center, TRACK_W: trackW, N };
+    }
+  },
+  {
+    id: 'serpent', name: 'Серпантин', desc: 'Узкий и извилистый', price: 300,
+    build() {
+      const RX = 320, RY = 220;
+      const trackW = 95;
+      const center = [];
+      for (let i = 0; i < N; i++) {
+        const t = i / N * Math.PI * 2;
+        const k = 1 + 0.17 * Math.sin(4 * t);
+        center.push({ x: CX + RX * k * Math.cos(t), y: CY + RY * k * Math.sin(t) });
+      }
+      return { center, TRACK_W: trackW, N };
+    }
+  },
+  {
+    id: 'wave', name: 'Волна', desc: 'Техничная, много изгибов', price: 500,
+    build() {
+      const RX = 315, RY = 200;
+      const trackW = 100;
+      const center = [];
+      for (let i = 0; i < N; i++) {
+        const t = i / N * Math.PI * 2;
+        const k = 1 + 0.11 * Math.sin(6 * t);
+        center.push({ x: CX + RX * k * Math.cos(t), y: CY + RY * k * Math.sin(t) });
+      }
+      return { center, TRACK_W: trackW, N };
+    }
+  },
+  {
+    id: 'extreme', name: 'Экстрим', desc: 'Хардкор: узко и кручено', price: 800,
+    build() {
+      const RX = 325, RY = 210;
+      const trackW = 92;
+      const center = [];
+      for (let i = 0; i < N; i++) {
+        const t = i / N * Math.PI * 2;
+        const k = 1 + 0.16 * Math.sin(7 * t) + 0.06 * Math.sin(3 * t + 2);
+        center.push({ x: CX + RX * k * Math.cos(t), y: CY + RY * k * Math.sin(t) });
+      }
+      return { center, TRACK_W: trackW, N };
+    }
+  }
+];
+
+/* ============================================================
+   ОПРЕДЕЛЕНИЯ МАШИН
+   ============================================================ */
+const CARS = [
+  {
+    id: 'balanced', name: 'Баланс', desc: 'Универсал',
+    palette: { light: '#ff6a5c', dark: '#e2352a' },
+    maxSpeed: 400, accel: 300, steerRate: 2.6, grip: 8.0
+  },
+  {
+    id: 'speed', name: 'Скорость', desc: 'Максималка',
+    palette: { light: '#5ff0ff', dark: '#1a9ed0' },
+    maxSpeed: 460, accel: 260, steerRate: 2.3, grip: 7.5
+  },
+  {
+    id: 'accel', name: 'Разгон', desc: 'Старт и повороты',
+    palette: { light: '#b0ff70', dark: '#60b020' },
+    maxSpeed: 360, accel: 420, steerRate: 2.7, grip: 8.5
+  },
+  {
+    id: 'drift', name: 'Дрифт', desc: 'Управляемый занос',
+    palette: { light: '#ff70c0', dark: '#c02080' },
+    maxSpeed: 380, accel: 310, steerRate: 3.1, grip: 6.0
+  }
+];
+
+const AI_PALETTES = [
+  { light: '#6bb8ff', dark: '#1e6fc9' },
+  { light: '#7be08a', dark: '#2a9e3e' },
+  { light: '#ffe066', dark: '#c9a01e' },
+  { light: '#c99bff', dark: '#7a3ec9' },
+  { light: '#ffab6b', dark: '#c95f1e' },
+  { light: '#ff9ec4', dark: '#c93e7a' }
+];
+
+const AI_NAMES = ['Синди', 'Гонзо', 'Викс', 'Турбо', 'Ракета'];
+
+/* ============================================================
+   СЛОЖНОСТЬ
+   ============================================================ */
+const DIFFICULTIES = {
+  easy:   { label: 'Легко',  speedMul: 0.66, accelMul: 0.62, skillMul: 0.72, aiCount: 2, reward: 50 },
+  normal: { label: 'Средне', speedMul: 0.82, accelMul: 0.80, skillMul: 0.86, aiCount: 3, reward: 90 },
+  hard:   { label: 'Сложно', speedMul: 0.98, accelMul: 0.98, skillMul: 0.96, aiCount: 4, reward: 150 }
+};
+
+/* ============================================================
+   ПРОГРЕСС И МАГАЗИН
+   ============================================================ */
+const PROGRESS_KEY = 'raceProgressV1';
+let progress = { coins: 0, owned: ['oval'] };
+try {
+  const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY));
+  if (saved && Array.isArray(saved.owned) && saved.owned.length) {
+    progress.coins = (typeof saved.coins === 'number') ? saved.coins : 0;
+    progress.owned = saved.owned.includes('oval') ? saved.owned.slice() : ['oval'].concat(saved.owned);
+  }
+} catch (e) {}
+
+function saveProgress() {
+  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch (e) {}
+}
+
+function updateCoinsUI() {
+  const el = document.getElementById('coinsVal');
+  if (el) el.textContent = progress.coins;
+}
+
+/* ============================================================
+   ПРЕДРЕНДЕР ТРАСС (улучшенная графика)
+   ============================================================ */
+function renderTrackCanvas(trackData) {
+  const { center, TRACK_W, N } = trackData;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext('2d');
+
+  /* --- трава: градиент + полосы покоса --- */
+  const gg = g.createLinearGradient(0, 0, W, H);
+  gg.addColorStop(0, '#2b5e36');
+  gg.addColorStop(0.5, '#24522d');
+  gg.addColorStop(1, '#1d4526');
+  g.fillStyle = gg;
+  g.fillRect(0, 0, W, H);
+
+  g.save();
+  g.translate(W / 2, H / 2);
+  g.rotate(-0.35);
+  for (let i = -14; i < 14; i++) {
+    if (i % 2 === 0) {
+      g.fillStyle = 'rgba(255,255,255,0.030)';
+      g.fillRect(i * 90, -900, 90, 1800);
+    }
+  }
+  g.restore();
+
+  for (let i = 0; i < 3000; i++) {
+    g.fillStyle = Math.random() < 0.5
+      ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.07)';
+    g.fillRect(Math.random() * W, Math.random() * H,
+               2 + Math.random() * 3, 2 + Math.random() * 3);
+  }
+
+  /* пятна на траве */
+  for (let i = 0; i < 34; i++) {
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(180,220,140,0.05)';
+    g.beginPath();
+    g.ellipse(Math.random() * W, Math.random() * H,
+              12 + Math.random() * 30, 8 + Math.random() * 18,
+              Math.random() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  g.lineJoin = 'round';
+  g.lineCap  = 'round';
+
+  const path = () => {
+    g.beginPath();
+    g.moveTo(center[0].x, center[0].y);
+    for (let i = 1; i < N; i++) g.lineTo(center[i].x, center[i].y);
+    g.closePath();
+  };
+
+  /* --- полотно дороги --- */
+  path(); g.strokeStyle = 'rgba(0,0,0,0.30)'; g.lineWidth = TRACK_W + 26; g.stroke();
+  path(); g.strokeStyle = '#eceff1';          g.lineWidth = TRACK_W + 16; g.stroke();
+  path(); g.strokeStyle = '#d8483f';          g.lineWidth = TRACK_W + 8;  g.stroke();
+  /* поребрик: красно-белые чередующиеся сегменты */
+  path(); g.setLineDash([18, 18]);
+  g.strokeStyle = '#eceff1';
+  g.lineWidth = TRACK_W + 8;
+  g.stroke();
+  g.setLineDash([]);
+  path(); g.strokeStyle = '#43434d';          g.lineWidth = TRACK_W;      g.stroke();
+  path(); g.strokeStyle = 'rgba(255,255,255,0.045)'; g.lineWidth = TRACK_W - 14; g.stroke();
+
+  /* --- текстура асфальта (только внутри дороги) --- */
+  path();
+  g.save();
+  g.clip();
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = Math.random() < 0.5
+      ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.14)';
+    g.fillRect(Math.random() * W, Math.random() * H,
+               1.5 + Math.random() * 2.5, 1.5 + Math.random() * 2.5);
+  }
+  /* накатанная траектория */
+  path();
+  g.strokeStyle = 'rgba(15,15,20,0.13)';
+  g.lineWidth = TRACK_W * 0.80;
+  g.stroke();
+  path();
+  g.strokeStyle = 'rgba(15,15,20,0.15)';
+  g.lineWidth = TRACK_W * 0.45;
+  g.stroke();
+  g.restore();
+
+  /* --- разметка --- */
+  path();
+  g.setLineDash([30, 30]);
+  g.strokeStyle = 'rgba(255,255,255,0.30)';
+  g.lineWidth = 4;
+  g.stroke();
+  g.setLineDash([]);
+
+  /* --- стартовая линия --- */
+  const p0 = center[0], p1 = center[1], pN = center[N - 1];
+  let tx = p1.x - pN.x, ty = p1.y - pN.y;
+  const tl = Math.hypot(tx, ty); tx /= tl; ty /= tl;
+  const nx = -ty, ny = tx;
+
+  g.save();
+  g.translate(p0.x, p0.y);
+  g.rotate(Math.atan2(ty, tx));
+  const cell = 11, cols = Math.ceil(TRACK_W / cell);
+  for (let r = 0; r < 2; r++) {
+    for (let c = 0; c < cols; c++) {
+      g.fillStyle = ((r + c) % 2) ? '#141414' : '#f7f7f7';
+      const y0 = -TRACK_W / 2 + c * cell;
+      const hh = Math.min(cell, TRACK_W / 2 - y0);
+      g.fillRect(-7 + r * 7, y0, 7, hh);
+    }
+  }
+  g.restore();
+
+  /* --- пилоны финишной арки --- */
+  for (const s of [-1, 1]) {
+    const bx = p0.x + nx * s * (TRACK_W / 2 + 9);
+    const by = p0.y + ny * s * (TRACK_W / 2 + 9);
+    g.fillStyle = '#23232b';
+    g.beginPath(); g.arc(bx, by, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#d8483f';
+    g.beginPath(); g.arc(bx, by, 5, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.55)';
+    g.lineWidth = 1.5;
+    g.beginPath(); g.arc(bx, by, 9, 0, Math.PI * 2); g.stroke();
+  }
+
+  /* --- деревья (не наезжают на дорогу) --- */
+  function roadDist(x, y) {
+    let best = 1e9;
+    for (let i = 0; i < N; i += 4) {
+      const dx = x - center[i].x, dy = y - center[i].y;
+      const d = dx * dx + dy * dy;
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  }
+
+  let placed = 0, tries = 0;
+  while (placed < 70 && tries < 500) {
+    tries++;
+    const x = Math.random() * W, y = Math.random() * H;
+    const d = roadDist(x, y);
+    if (d < TRACK_W / 2 + 34) continue;
+    const s = 0.8 + Math.random() * 0.9;
+    placed++;
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.beginPath(); g.ellipse(x + 4, y + 7, 10 * s, 5 * s, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#2f5426';
+    g.beginPath(); g.arc(x - 6 * s, y + 1, 7 * s, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(x + 6 * s, y + 1, 7 * s, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#3e6b2f';
+    g.beginPath(); g.arc(x, y - 5 * s, 9 * s, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.13)';
+    g.beginPath(); g.arc(x - 3 * s, y - 8 * s, 4 * s, 0, Math.PI * 2); g.fill();
+  }
+
+  /* --- кусты у обочины --- */
+  placed = 0; tries = 0;
+  while (placed < 46 && tries < 400) {
+    tries++;
+    const x = Math.random() * W, y = Math.random() * H;
+    const d = roadDist(x, y);
+    if (d < TRACK_W / 2 + 9 || d > TRACK_W / 2 + 30) continue;
+    const s = 0.6 + Math.random() * 0.6;
+    placed++;
+    g.fillStyle = '#2f6b33';
+    g.beginPath(); g.arc(x, y, 4.5 * s, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(x + 4 * s, y + 2 * s, 3.5 * s, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(x - 4 * s, y + 2 * s, 3.5 * s, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.10)';
+    g.beginPath(); g.arc(x - 1.5 * s, y - 2 * s, 2 * s, 0, Math.PI * 2); g.fill();
+  }
+
+  return canvas;
+}
+
+const TRACK_DATA = {};
+for (const t of TRACKS) {
+  const data = t.build();
+  data.id = t.id;
+  data.name = t.name;
+  data.desc = t.desc;
+  data.price = t.price;
+  data.canvas = renderTrackCanvas(data);
+  TRACK_DATA[t.id] = data;
+}
+
+/* --- виньетка (глубина сцены) --- */
+const vignette = document.createElement('canvas');
+vignette.width = W; vignette.height = H;
+{
+  const g = vignette.getContext('2d');
+  const vg = g.createRadialGradient(W/2, H/2, H * 0.42, W/2, H/2, H * 0.95);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.42)');
+  g.fillStyle = vg;
+  g.fillRect(0, 0, W, H);
+}
+
+/* --- синеё свечение нитро по краям экрана --- */
+const nitroGlow = document.createElement('canvas');
+nitroGlow.width = W; nitroGlow.height = H;
+{
+  const g = nitroGlow.getContext('2d');
+  const ng = g.createRadialGradient(W/2, H/2, H * 0.30, W/2, H/2, H * 0.85);
+  ng.addColorStop(0, 'rgba(60,140,255,0)');
+  ng.addColorStop(1, 'rgba(60,140,255,0.38)');
+  g.fillStyle = ng;
+  g.fillRect(0, 0, W, H);
+}
+
+/* ============================================================
+   ПРЕДПРОСМОТР В МЕНЮ
+   ============================================================ */
+function drawTrackPreview(canvas, trackData) {
+  const { center, TRACK_W } = trackData;
+  const g = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  g.clearRect(0, 0, w, h);
+
+  g.fillStyle = '#1c3524';
+  g.fillRect(0, 0, w, h);
+
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const p of center) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+
+  const pad = 22;
+  const scale = Math.min((w - pad*2) / (maxX - minX),
+                         (h - pad*2) / (maxY - minY)) * 0.92;
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+
+  g.save();
+  g.translate(w/2, h/2);
+  g.scale(scale, scale);
+  g.translate(-cx, -cy);
+
+  g.beginPath();
+  g.moveTo(center[0].x, center[0].y);
+  for (let i = 1; i < center.length; i++) g.lineTo(center[i].x, center[i].y);
+  g.closePath();
+
+  g.lineJoin = 'round'; g.lineCap = 'round';
+
+  g.strokeStyle = '#f0f0f0'; g.lineWidth = TRACK_W + 14; g.stroke();
+  g.strokeStyle = '#d8483f'; g.lineWidth = TRACK_W + 7;  g.stroke();
+  g.strokeStyle = '#43434d'; g.lineWidth = TRACK_W;      g.stroke();
+
+  g.setLineDash([10, 10]);
+  g.strokeStyle = 'rgba(255,255,255,0.35)';
+  g.lineWidth = 1.5;
+  g.stroke();
+  g.setLineDash([]);
+
+  g.restore();
+}
+
+function drawCarPreview(canvas, pal) {
+  const g = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  g.clearRect(0, 0, w, h);
+
+  g.save();
+  g.translate(w/2, h/2);
+  const scale = 2.0;
+  g.scale(scale, scale);
+
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  roundRect(g, -16, -8, 32, 16, 5);
+  g.fill();
+
+  g.fillStyle = '#141414';
+  roundRect(g, -12, -10, 8, 4.5, 2); g.fill();
+  roundRect(g, -12, 5.5, 8, 4.5, 2); g.fill();
+  roundRect(g, 4, -10, 8, 4.5, 2);   g.fill();
+  roundRect(g, 4, 5.5, 8, 4.5, 2);   g.fill();
+
+  const grd = g.createLinearGradient(0, -8, 0, 8);
+  grd.addColorStop(0, shade(pal.light, 0.15));
+  grd.addColorStop(0.45, pal.light);
+  grd.addColorStop(0.7, pal.dark);
+  grd.addColorStop(1, shade(pal.dark, -0.35));
+  g.fillStyle = grd;
+  roundRect(g, -15, -8, 30, 16, 5);
+  g.fill();
+  g.strokeStyle = 'rgba(0,0,0,0.45)';
+  g.lineWidth = 1.2;
+  g.stroke();
+
+  g.fillStyle = '#1c2b3c';
+  g.beginPath();
+  g.moveTo(2, -5.5);
+  g.lineTo(-3.5, -5.5);
+  g.lineTo(-6, 0);
+  g.lineTo(-3.5, 5.5);
+  g.lineTo(2, 5.5);
+  g.closePath();
+  g.fill();
+
+  g.fillStyle = 'rgba(140,200,255,0.35)';
+  g.beginPath();
+  g.moveTo(1.5, -4.5);
+  g.lineTo(-2.5, -4.5);
+  g.lineTo(-4, -1);
+  g.lineTo(1.5, -1);
+  g.closePath();
+  g.fill();
+
+  g.fillStyle = '#2a2a30';
+  g.fillRect(-16.5, -7, 2.5, 14);
+  g.fillStyle = '#ffe9a8';
+  g.fillRect(13, -6, 2, 3.5);
+  g.fillRect(13, 2.5, 2, 3.5);
+
+  g.restore();
+}
+
+/* ============================================================
+   СОСТОЯНИЕ
+   ============================================================ */
+const car = { x: 0, y: 0, angle: 0, vx: 0, vy: 0 };
+
+let currentTrack = null;
+let playerCar = null;
+let aiCars = [];
+
+let selectedTrackId = progress.owned.includes('oval') ? 'oval' : progress.owned[0];
+let selectedCarId = 'balanced';
+let selectedDiff = 'normal';
+
+const state = {
+  mode: 'menu',
+  countdown: 3.0,
+  flash: 0,
+  lap: 1,
+  raceTime: 0,
+  lapTime: 0,
+  bestLap: null,
+  nextCp: 1,
+  playerFinishTime: null,
+  finalStandings: null,
+};
+
+let lastPlayerInfo = { near: { i: 0, dist: 0 }, onRoad: true };
+
+/* нитро */
+let nitro = 1.0;
+let nitroActive = false;
+let nitroFx = 0;
+
+/* частицы */
+const particles = [];
+function addParticle(x, y, vx, vy, life, color, size) {
+  particles.push({ x, y, vx, vy, life, color, size });
+  if (particles.length > 400) particles.shift();
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt * 2.4;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= Math.exp(-1.5 * dt);
+    p.vy *= Math.exp(-1.5 * dt);
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life)) * 0.9;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ============================================================
+   ФИЗИЧЕСКИЕ КОНСТАНТЫ
+   ============================================================ */
+const TOTAL_LAPS = 3;
+const BRAKE = 700;
+const CP = [0, 100, 200, 300];
+
+/* ============================================================
+   ВВОД
+   ============================================================ */
+const keys = {};
+const KEYMAP = {
+  ArrowUp:'up', KeyW:'up',
+  ArrowDown:'down', KeyS:'down',
+  ArrowLeft:'left', KeyA:'left',
+  ArrowRight:'right', KeyD:'right',
+  Space:'brake',
+  ShiftLeft:'nitro', ShiftRight:'nitro',
+};
+
+addEventListener('keydown', e => {
+  if (e.code === 'KeyF') { toggleFullscreen(); e.preventDefault(); return; }
+  const k = KEYMAP[e.code];
+  if (k) { keys[k] = true; e.preventDefault(); }
+  if (e.code === 'KeyR' && state.mode !== 'menu') {
+    startRace(selectedTrackId, selectedCarId, selectedDiff);
+    e.preventDefault();
+  }
+});
+addEventListener('keyup', e => {
+  const k = KEYMAP[e.code];
+  if (k) { keys[k] = false; e.preventDefault(); }
+});
+
+const touchBox = document.getElementById('touch');
+const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+if (isTouch) {
+  touchBox.classList.add('available');
+  touchBox.querySelectorAll('button').forEach(btn => {
+    const k = btn.dataset.k;
+    const on  = e => { keys[k] = true;  e.preventDefault(); };
+    const off = e => { keys[k] = false; e.preventDefault(); };
+    btn.addEventListener('pointerdown', on);
+    btn.addEventListener('pointerup', off);
+    btn.addEventListener('pointercancel', off);
+    btn.addEventListener('pointerleave', off);
+  });
+}
+
+/* ============================================================
+   ПОЛНЫЙ ЭКРАН
+   ============================================================ */
+const fsBtn = document.getElementById('fsBtn');
+function toggleFullscreen() {
+  try {
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      const el = document.documentElement;
+      (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    } else {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    }
+  } catch (e) {}
+}
+function syncFsBtn() {
+  const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  fsBtn.innerHTML = on ? '&#9974; Выйти из полного экрана' : '&#9974; Полный экран';
+}
+document.addEventListener('fullscreenchange', syncFsBtn);
+document.addEventListener('webkitfullscreenchange', syncFsBtn);
+fsBtn.addEventListener('click', toggleFullscreen);
+
+/* ============================================================
+   СЛЕДЫ
+   ============================================================ */
+const skids = [];
+function addSkid(x, y, r, color) {
+  skids.push({ x, y, life: 1, r, color });
+  if (skids.length > 900) skids.shift();
+}
+
+function drawSkids() {
+  for (const s of skids) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, s.life)) * 0.9;
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ============================================================
+   ГЕОМЕТРИЯ ТРАССЫ
+   ============================================================ */
+function nearestOnTrack(px, py) {
+  const { center, N } = currentTrack;
+  let bestD2 = Infinity, bestI = 0;
+  for (let i = 0; i < N; i++) {
+    const a = center[i], b = center[(i + 1) % N];
+    const abx = b.x - a.x, aby = b.y - a.y;
+    const apx = px - a.x,  apy = py - a.y;
+    const len2 = abx * abx + aby * aby || 1e-6;
+    let t = (apx * abx + apy * aby) / len2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const dx = px - (a.x + abx * t);
+    const dy = py - (a.y + aby * t);
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) { bestD2 = d2; bestI = i; }
+  }
+  return { dist: Math.sqrt(bestD2), i: bestI };
+}
+
+function gridPos(slot) {
+  const { center, N } = currentTrack;
+  const row = Math.floor(slot / 2);
+  const col = slot % 2;
+  const idx = ((N - 4 - row * 9) % N + N) % N;
+  const offset = col === 0 ? -14 : 14;
+
+  const p  = center[idx];
+  const pn = center[(idx + 1) % N];
+  const pp = center[(idx - 1 + N) % N];
+  let tx = pn.x - pp.x, ty = pn.y - pp.y;
+  const tl = Math.hypot(tx, ty); tx /= tl; ty /= tl;
+  const nx = -ty, ny = tx;
+
+  return {
+    x: p.x + nx * offset,
+    y: p.y + ny * offset,
+    angle: Math.atan2(ty, tx),
+    idx,
+  };
+}
+
+/* ============================================================
+   СЕТКА СТАРТА
+   ============================================================ */
+function setupGrid(diffKey) {
+  const cfg = DIFFICULTIES[diffKey];
+  const total = cfg.aiCount + 1;
+  const playerSlot = total - 1;
+
+  const pp = gridPos(playerSlot);
+  car.x = pp.x; car.y = pp.y; car.angle = pp.angle;
+  car.vx = car.vy = 0;
+  lastPlayerInfo = { near: { i: pp.idx, dist: 0 }, onRoad: true };
+
+  const available = AI_PALETTES.filter(p => p.dark !== playerCar.palette.dark);
+  const shuffled = available.slice();
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = tmp;
+  }
+
+  aiCars = [];
+  for (let i = 0; i < cfg.aiCount; i++) {
+    const gp = gridPos(i);
+    const variance = 0.95 + Math.random() * 0.10;
+    const skillVar = 0.94 + Math.random() * 0.06;
+    const carDef = CARS[Math.floor(Math.random() * CARS.length)];
+    const palette = shuffled[i % shuffled.length];
+
+    aiCars.push({
+      name: AI_NAMES[i % AI_NAMES.length],
+      palette: palette,
+      x: gp.x, y: gp.y, angle: gp.angle,
+      speed: 0,
+      maxSpeed: carDef.maxSpeed * cfg.speedMul * variance,
+      accel: carDef.accel * cfg.accelMul,
+      steerRate: carDef.steerRate * cfg.skillMul * skillVar,
+      grip: carDef.grip,
+      wpIndex: gp.idx,
+      nearIndex: gp.idx,
+      lap: 1,
+      nextCp: 1,
+      finished: false,
+      finishTime: null,
+    });
+  }
+}
+
+/* ============================================================
+   UI / РЕЖИМЫ
+   ============================================================ */
+const menuEl    = document.getElementById('menu');
+const resultsEl = document.getElementById('results');
+
+function setMode(m) {
+  state.mode = m;
+  menuEl.style.display    = (m === 'menu')   ? 'flex' : 'none';
+  resultsEl.style.display = (m === 'finish') ? 'flex' : 'none';
+  if (m === 'menu') updateCoinsUI();
+  if (isTouch) {
+    touchBox.style.display = (m === 'race' || m === 'countdown') ? 'block' : 'none';
+  }
+}
+
+function startRace(trackId, carId, diffKey) {
+  currentTrack = TRACK_DATA[trackId];
+  playerCar = CARS.find(c => c.id === carId);
+  selectedTrackId = trackId;
+  selectedCarId = carId;
+  selectedDiff = diffKey;
+
+  setupGrid(diffKey);
+
+  state.countdown = 3.0;
+  state.flash     = 0;
+  state.lap       = 1;
+  state.raceTime  = 0;
+  state.lapTime   = 0;
+  state.bestLap   = null;
+  state.nextCp    = 1;
+  state.playerFinishTime = null;
+  state.finalStandings   = null;
+
+  nitro = 1.0;
+  nitroActive = false;
+  nitroFx = 0;
+
+  skids.length = 0;
+  particles.length = 0;
+  setMode('countdown');
+}
+
+/* ============================================================
+   ПОЗИЦИИ / ФИНИШ
+   ============================================================ */
+function progressOf(r) {
+  if (r.finished) return 1e9 - (r.finishTime || 0);
+  return (r.lap - 1) * N + r.nearIdx;
+}
+
+function getStandings() {
+  const list = [];
+  list.push({
+    name: 'ВЫ', color: playerCar.palette.dark, isPlayer: true,
+    lap: state.lap, nearIdx: lastPlayerInfo.near.i,
+    finished: state.mode === 'finish',
+    finishTime: state.playerFinishTime,
+  });
+  for (const ai of aiCars) {
+    list.push({
+      name: ai.name, color: ai.palette.dark, isPlayer: false,
+      lap: ai.lap, nearIdx: ai.nearIndex,
+      finished: ai.finished, finishTime: ai.finishTime,
+    });
+  }
+  list.sort((a, b) => progressOf(b) - progressOf(a));
+  return list;
+}
+
+/* ============================================================
+   ФИЗИКА ИГРОКА (с нитро)
+   ============================================================ */
+function updateCar(dt) {
+  const near = nearestOnTrack(car.x, car.y);
+  const onRoad = near.dist < currentTrack.TRACK_W / 2 - 2;
+
+  let throttle = 0, steer = 0;
+  if (state.mode === 'race') {
+    if (keys.up)    throttle += 1;
+    if (keys.down)  throttle -= 1;
+    if (keys.left)  steer -= 1;
+    if (keys.right) steer += 1;
+  }
+  const handbrake = !!keys.brake && state.mode === 'race';
+
+  /* нитро */
+  nitroActive = !!(keys.nitro && state.mode === 'race' && throttle > 0 && nitro > 0.02);
+  if (nitroActive) nitro = Math.max(0, nitro - dt / 2);
+  else             nitro = Math.min(1, nitro + dt / 10);
+  const nBoost = nitroActive ? 1.6 : 1;
+  const sBoost = nitroActive ? 1.35 : 1;
+
+  const a  = car.angle;
+  const fx = Math.cos(a), fy = Math.sin(a);
+  const rx = -Math.sin(a), ry = Math.cos(a);
+  let vF = car.vx * fx + car.vy * fy;
+  let vR = car.vx * rx + car.vy * ry;
+
+  const cs = playerCar;
+  const maxF = (onRoad ? cs.maxSpeed : cs.maxSpeed * 0.45) * sBoost;
+
+  if (throttle > 0) {
+    vF += cs.accel * nBoost * dt * (onRoad ? 1 : 0.45);
+  } else if (throttle < 0) {
+    if (vF > 5) vF -= BRAKE * dt;
+    else        vF -= cs.accel * 0.7 * dt * (onRoad ? 1 : 0.45);
+  }
+
+  if (handbrake) vF *= Math.exp(-2.2 * dt);
+
+  vF *= Math.exp(-(onRoad ? 0.35 : 2.2) * dt);
+  if (vF >  maxF) vF = maxF;
+  if (vF < -cs.maxSpeed * 0.35) vF = -cs.maxSpeed * 0.35;
+
+  const grip = handbrake
+    ? cs.grip * 0.22
+    : (onRoad ? cs.grip : cs.grip * 0.62);
+  vR *= Math.exp(-grip * dt);
+
+  car.vx = fx * vF + rx * vR;
+  car.vy = fy * vF + ry * vR;
+
+  const spd = Math.abs(vF);
+  const sf  = Math.min(1, spd / 90);
+  const dir = vF >= 0 ? 1 : -1;
+  car.angle += steer * cs.steerRate * dt * sf * dir
+             * (1 - 0.30 * Math.min(1, spd / cs.maxSpeed));
+
+  car.x += car.vx * dt;
+  car.y += car.vy * dt;
+
+  car.x = Math.max(20, Math.min(W - 20, car.x));
+  car.y = Math.max(20, Math.min(H - 20, car.y));
+
+  const drift = Math.abs(vR);
+  if ((drift > 45 || handbrake) && spd > 60 && onRoad) {
+    const c = Math.cos(car.angle), s = Math.sin(car.angle);
+    for (const side of [-1, 1]) {
+      addSkid(car.x - c * 11 - s * side * 7,
+              car.y - s * 11 + c * side * 7,
+              2.6, 'rgba(20,20,20,0.55)');
+    }
+  } else if (!onRoad && spd > 80) {
+    addSkid(car.x, car.y, 4, 'rgba(120,95,55,0.45)');
+  }
+
+  lastPlayerInfo = { near, onRoad };
+}
+
+/* ============================================================
+   ИИ
+   ============================================================ */
+function updateAI(ai, dt) {
+  if (ai.finished) {
+    ai.speed *= Math.exp(-1.5 * dt);
+    ai.x += Math.cos(ai.angle) * ai.speed * dt;
+    ai.y += Math.sin(ai.angle) * ai.speed * dt;
+    return;
+  }
+
+  const near = nearestOnTrack(ai.x, ai.y);
+  ai.nearIndex = near.i;
+  const onRoad = near.dist < currentTrack.TRACK_W / 2 - 2;
+
+  const look = 8 + Math.floor(ai.speed / 45);
+  const ti   = (near.i + look) % currentTrack.N;
+  const tgt  = currentTrack.center[ti];
+
+  const desired = Math.atan2(tgt.y - ai.y, tgt.x - ai.x);
+  let diff = desired - ai.angle;
+  while (diff >  Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+
+  const maxTurn = ai.steerRate * 1.5 * dt;
+  ai.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
+
+  const turnFactor  = Math.min(1, Math.abs(diff) * 1.8);
+  const effMax      = onRoad ? ai.maxSpeed : ai.maxSpeed * 0.5;
+  const targetSpeed = effMax * (1 - turnFactor * 0.50);
+
+  if (ai.speed < targetSpeed) ai.speed += ai.accel * dt;
+  else                        ai.speed -= ai.accel * 2.8 * dt;
+  ai.speed = Math.max(0, Math.min(ai.maxSpeed, ai.speed));
+
+  ai.x += Math.cos(ai.angle) * ai.speed * dt;
+  ai.y += Math.sin(ai.angle) * ai.speed * dt;
+
+  checkAILap(ai, near.i);
+}
+
+function checkAILap(ai, nearIndex) {
+  if (ai.finished) return;
+  const target = CP[ai.nextCp];
+  let d = Math.abs(nearIndex - target);
+  d = Math.min(d, N - d);
+  if (d > 8) return;
+
+  if (ai.nextCp === 0) {
+    if (ai.lap >= TOTAL_LAPS) {
+      ai.finished = true;
+      ai.finishTime = state.raceTime;
+    } else {
+      ai.lap++;
+    }
+  }
+  ai.nextCp = (ai.nextCp + 1) % 4;
+}
+
+/* ============================================================
+   СТОЛКНОВЕНИЯ
+   ============================================================ */
+function resolveCollisions() {
+  const bodies = [{ obj: car, isPlayer: true, finished: false }];
+  for (const ai of aiCars) {
+    bodies.push({ obj: ai, isPlayer: false, finished: ai.finished });
+  }
+
+  const R = 27;
+
+  for (let i = 0; i < bodies.length; i++) {
+    for (let j = i + 1; j < bodies.length; j++) {
+      if (bodies[i].finished || bodies[j].finished) continue;
+
+      const a = bodies[i].obj, b = bodies[j].obj;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d  = Math.hypot(dx, dy);
+      if (d < R && d > 0.01) {
+        const overlap = (R - d) * 0.5;
+        const nx = dx / d, ny = dy / d;
+
+        a.x -= nx * overlap; a.y -= ny * overlap;
+        b.x += nx * overlap; b.y += ny * overlap;
+
+        if (bodies[i].isPlayer) { car.vx *= 0.97; car.vy *= 0.97; }
+        if (bodies[j].isPlayer) { car.vx *= 0.97; car.vy *= 0.97; }
+        if (!bodies[i].isPlayer && a.speed !== undefined) a.speed *= 0.985;
+        if (!bodies[j].isPlayer && b.speed !== undefined) b.speed *= 0.985;
+      }
+    }
+  }
+}
+
+/* ============================================================
+   КРУГИ ИГРОКА
+   ============================================================ */
+function checkLap(nearIndex) {
+  if (state.mode !== 'race') return;
+  const target = CP[state.nextCp];
+  let d = Math.abs(nearIndex - target);
+  d = Math.min(d, N - d);
+  if (d > 8) return;
+
+  if (state.nextCp === 0) completeLap();
+  state.nextCp = (state.nextCp + 1) % 4;
+}
+
+function completeLap() {
+  if (state.bestLap === null || state.lapTime < state.bestLap)
+    state.bestLap = state.lapTime;
+
+  if (state.lap >= TOTAL_LAPS) {
+    finishRace();
+  } else {
+    state.lap++;
+    state.lapTime = 0;
+  }
+}
+
+/* ============================================================
+   ФИНИШ + НАГРАДА
+   ============================================================ */
+let lastReward = 0;
+
+function finishRace() {
+  state.playerFinishTime = state.raceTime;
+  state.finalStandings = getStandings();
+
+  const pos = state.finalStandings.findIndex(r => r.isPlayer) + 1;
+  const mul = pos === 1 ? 1.0 : pos === 2 ? 0.6 : pos === 3 ? 0.4 : 0.15;
+  const base = (DIFFICULTIES[selectedDiff] || DIFFICULTIES.normal).reward;
+  lastReward = Math.round(base * mul);
+  progress.coins += lastReward;
+  saveProgress();
+
+  setMode('finish');
+  showResults();
+}
+
+/* ============================================================
+   ОТРИСОВКА МАШИНЫ (улучшенная)
+   ============================================================ */
+function drawCarBody(x, y, angle, pal, isPlayer) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  /* мягкая тень со смещением */
+  ctx.save();
+  ctx.rotate(angle);
+  ctx.fillStyle = 'rgba(0,0,0,0.40)';
+  roundRect(ctx, -15, -7.5, 34, 19, 7);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.rotate(angle);
+
+  /* колёса с дисками */
+  ctx.fillStyle = '#101014';
+  roundRect(ctx, -13, -11.5, 9, 5, 2); ctx.fill();
+  roundRect(ctx, -13,   6.5, 9, 5, 2); ctx.fill();
+  roundRect(ctx,   5, -11.5, 9, 5, 2); ctx.fill();
+  roundRect(ctx,   5,   6.5, 9, 5, 2); ctx.fill();
+  ctx.fillStyle = '#3c3c46';
+  roundRect(ctx, -11, -10.5, 5, 3, 1.4); ctx.fill();
+  roundRect(ctx, -11,  7.5, 5, 3, 1.4); ctx.fill();
+  roundRect(ctx,   7, -10.5, 5, 3, 1.4); ctx.fill();
+  roundRect(ctx,   7,  7.5, 5, 3, 1.4); ctx.fill();
+
+  /* кузов: четырёхзонный градиент */
+  const grd = ctx.createLinearGradient(0, -9, 0, 9);
+  grd.addColorStop(0.00, shade(pal.light, 0.18));
+  grd.addColorStop(0.30, pal.light);
+  grd.addColorStop(0.58, pal.dark);
+  grd.addColorStop(1.00, shade(pal.dark, -0.40));
+  ctx.fillStyle = grd;
+  roundRect(ctx, -16, -9, 32, 18, 6);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.50)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  /* блик вдоль капота */
+  ctx.fillStyle = 'rgba(255,255,255,0.20)';
+  roundRect(ctx, -13, -7, 20, 4, 2);
+  ctx.fill();
+
+  /* кабина */
+  ctx.fillStyle = '#16222f';
+  ctx.beginPath();
+  ctx.moveTo(3, -6.5);
+  ctx.lineTo(-4, -6.5);
+  ctx.lineTo(-7, 0);
+  ctx.lineTo(-4, 6.5);
+  ctx.lineTo(3, 6.5);
+  ctx.closePath();
+  ctx.fill();
+
+  /* отражение на стекле */
+  ctx.fillStyle = 'rgba(140,200,255,0.40)';
+  ctx.beginPath();
+  ctx.moveTo(2.5, -5.5);
+  ctx.lineTo(-3, -5.5);
+  ctx.lineTo(-4.8, -1);
+  ctx.lineTo(2.5, -1);
+  ctx.closePath();
+  ctx.fill();
+
+  /* спойлер */
+  ctx.fillStyle = '#23232b';
+  ctx.fillRect(-18, -8, 3, 16);
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.fillRect(-18, -8, 1.2, 16);
+
+  /* фары: свет + свечение */
+  ctx.fillStyle = '#ffe9a8';
+  ctx.fillRect(14, -7, 2.5, 4);
+  ctx.fillRect(14,  3, 2.5, 4);
+  ctx.fillStyle = 'rgba(255,240,180,0.30)';
+  ctx.beginPath(); ctx.arc(17, -5, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(17,  5, 4.5, 0, Math.PI * 2); ctx.fill();
+
+  /* стоп-сигналы */
+  ctx.fillStyle = '#ff5a4d';
+  ctx.fillRect(-17, -6.5, 2, 3.2);
+  ctx.fillRect(-17,  3.3, 2, 3.2);
+
+  if (isPlayer) {
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.beginPath();
+    ctx.arc(-1, 0, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/* пламя нитро за машиной */
+function drawNitroFlame(x, y, angle) {
+  const flick = Math.random();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  const L = 14 + flick * 8;
+  const grd = ctx.createLinearGradient(-18, 0, -18 - L, 0);
+  grd.addColorStop(0.0, 'rgba(255,255,255,0.95)');
+  grd.addColorStop(0.3, 'rgba(120,200,255,0.85)');
+  grd.addColorStop(0.7, 'rgba(60,120,255,0.45)');
+  grd.addColorStop(1.0, 'rgba(255,150,60,0)');
+  ctx.fillStyle = grd;
+  ctx.beginPath();
+  ctx.moveTo(-18, -5 - flick * 2);
+  ctx.quadraticCurveTo(-18 - L * 0.6, -8 - flick * 3, -18 - L, -flick * 2);
+  ctx.quadraticCurveTo(-18 - L * 0.6, 8 + flick * 3, -18, 5 + flick * 2);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath();
+  ctx.ellipse(-19 - L * 0.3, 0, L * 0.28, 3 + flick * 1.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/* ============================================================
+   HUD
+   ============================================================ */
+function panel(x, y, w, h, r) {
+  ctx.fillStyle = 'rgba(10,14,20,0.62)';
+  roundRect(ctx, x, y, w, h, r || 10);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function drawHUD() {
+  const speed = Math.round(Math.hypot(car.vx, car.vy) * 0.55);
+
+  /* шкала нитро */
+  ctx.fillStyle = 'rgba(10,14,20,0.62)';
+  roundRect(ctx, 20, H - 162, 230, 26, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  const bw = Math.round(214 * nitro);
+  ctx.fillStyle = nitroActive ? '#5ff0ff' : (nitro < 0.25 ? '#c9503f' : '#3a7bd5');
+  roundRect(ctx, 26, H - 157, bw, 16, 6);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font = '700 10px system-ui, sans-serif';
+  ctx.fillText('НИТРО \u00b7 SHIFT', 34, H - 146);
+
+  /* спидометр */
+  panel(20, H - 130, 230, 110);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#8fa3b8';
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.fillText('СКОРОСТЬ', 38, H - 104);
+  ctx.fillStyle = nitroActive ? '#5ff0ff' : '#fff';
+  ctx.font = 'bold 52px system-ui, sans-serif';
+  ctx.fillText(speed, 36, H - 56);
+  ctx.fillStyle = '#7f8fa3';
+  ctx.font = '600 15px system-ui, sans-serif';
+  ctx.fillText('км/ч', 36 + ctx.measureText(String(speed)).width + 78, H - 56);
+
+  /* таймеры */
+  panel(W - 300, 20, 280, 108);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#8fa3b8';
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.fillText('ВРЕМЯ', W - 280, 46);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 26px ui-monospace, monospace';
+  ctx.fillText(fmt(state.raceTime), W - 280, 74);
+
+  ctx.fillStyle = '#8fa3b8';
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.fillText('КРУГ', W - 130, 46);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 26px ui-monospace, monospace';
+  ctx.fillText(Math.min(state.lap, TOTAL_LAPS) + '/' + TOTAL_LAPS, W - 130, 74);
+
+  ctx.fillStyle = '#7ddc8a';
+  ctx.font = '600 13px ui-monospace, monospace';
+  ctx.fillText('ЛУЧШИЙ ' + fmt(state.bestLap), W - 280, 106);
+
+  ctx.fillStyle = '#ffd166';
+  ctx.font = '600 13px ui-monospace, monospace';
+  ctx.fillText('ТЕКУЩИЙ ' + fmt(state.lapTime), W - 130, 106);
+
+  /* позиция + мини-таблица */
+  if (state.mode === 'race' || state.mode === 'finish') {
+    const standings = getStandings();
+    const pos = standings.findIndex(r => r.isPlayer) + 1;
+
+    panel(W - 300, 138, 130, 58);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#8fa3b8';
+    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.fillText('ПОЗИЦИЯ', W - 282, 160);
+    ctx.fillStyle = pos === 1 ? '#ffd166' : '#fff';
+    ctx.font = 'bold 24px system-ui, sans-serif';
+    ctx.fillText(pos + ' / ' + standings.length, W - 282, 186);
+
+    const lx = W - 190, ly = 138, lw = 170;
+    const rowH = 27;
+    const lh = 26 + standings.length * rowH;
+    panel(lx, ly, lw, lh);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#8fa3b8';
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.fillText('ЛИДЕРЫ', lx + 14, ly + 17);
+
+    standings.forEach((r, i) => {
+      const ry = ly + 28 + i * rowH;
+      if (r.isPlayer) {
+        ctx.fillStyle = 'rgba(255,255,255,0.09)';
+        roundRect(ctx, lx + 6, ry - 3, lw - 12, rowH - 3, 6);
+        ctx.fill();
+      }
+      ctx.fillStyle = r.isPlayer ? '#fff' : 'rgba(255,255,255,0.65)';
+      ctx.font = (r.isPlayer ? '700 ' : '600 ') + '12px system-ui, sans-serif';
+      ctx.fillText((i + 1) + '.', lx + 14, ry + 13);
+
+      ctx.fillStyle = r.color;
+      ctx.beginPath();
+      ctx.arc(lx + 38, ry + 9, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = r.isPlayer ? '#fff' : 'rgba(255,255,255,0.75)';
+      ctx.font = (r.isPlayer ? '700 ' : '600 ') + '12px system-ui, sans-serif';
+      ctx.fillText(r.name, lx + 48, ry + 13);
+
+      if (r.finished) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#7ddc8a';
+        ctx.font = '600 10px ui-monospace, monospace';
+        ctx.fillText('ФИНИШ', lx + lw - 12, ry + 13);
+        ctx.textAlign = 'left';
+      }
+    });
+  }
+
+  /* подсказка */
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255,255,255,0.30)';
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.fillText('WASD / \u2190 \u2191 \u2192 \u2193 — газ и руль   \u00b7   SHIFT — нитро   \u00b7   ПРОБЕЛ — ручник   \u00b7   R — заново',
+               W / 2, H - 22);
+
+  /* отсчёт */
+  if (state.mode === 'countdown') {
+    const n = Math.ceil(state.countdown);
+    const frac = state.countdown - Math.floor(state.countdown);
+    const scale = 1 + (1 - frac) * 0.35;
+    ctx.save();
+    ctx.translate(W / 2, H / 2 - 40);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = 0.35 + frac * 0.65;
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 130px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.shadowBlur = 30;
+    ctx.fillText(String(Math.max(1, n)), 0, 0);
+    ctx.restore();
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  if (state.flash > 0) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, state.flash / 0.5);
+    ctx.fillStyle = '#7dff9c';
+    ctx.font = 'bold 84px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.shadowBlur = 30;
+    ctx.fillText('ПОЕХАЛИ!', W / 2, H / 2 - 40);
+    ctx.restore();
+    ctx.textBaseline = 'alphabetic';
+  }
+}
+
+/* ============================================================
+   ЭКРАН РЕЗУЛЬТАТОВ
+   ============================================================ */
+function showResults() {
+  const standings = state.finalStandings || getStandings();
+  const playerPos = standings.findIndex(r => r.isPlayer) + 1;
+
+  let rankText;
+  if (playerPos === 1)      rankText = '\u{1F3C6} ПОБЕДА!';
+  else if (playerPos === 2) rankText = '\u{1F948} 2 МЕСТО';
+  else if (playerPos === 3) rankText = '\u{1F949} 3 МЕСТО';
+  else                      rankText = playerPos + ' МЕСТО';
+
+  let rows = '';
+  standings.forEach((r, i) => {
+    let timeText;
+    if (r.finished) timeText = fmt(r.finishTime);
+    else            timeText = 'Круг ' + Math.min(r.lap, TOTAL_LAPS);
+
+    rows += '<div class="standing' + (r.isPlayer ? ' player' : '') + '">' +
+      '<span class="pos">' + (i + 1) + '</span>' +
+      '<span class="dot" style="background:' + r.color + '"></span>' +
+      '<span class="name">' + r.name + '</span>' +
+      '<span class="time' + (r.finished && !r.isPlayer ? ' best' : '') + '">' + timeText + '</span>' +
+    '</div>';
+  });
+
+  const diffLabel = DIFFICULTIES[selectedDiff] ? DIFFICULTIES[selectedDiff].label : '';
+
+  resultsEl.innerHTML =
+    '<div class="results-card">' +
+      '<h2>ФИНИШ</h2>' +
+      '<p class="rank-big">' + rankText + '</p>' +
+      '<p class="race-info">' + currentTrack.name + ' \u00b7 ' + playerCar.name + ' \u00b7 ' + diffLabel + '</p>' +
+      '<p class="reward">+' + lastReward + ' \u{1FA99} \u00b7 всего ' + progress.coins + ' \u{1FA99}</p>' +
+      '<div class="standings">' + rows + '</div>' +
+      '<div class="result-buttons">' +
+        '<button id="againBtn" class="primary">Ещё раз</button>' +
+        '<button id="menuBtn">В меню</button>' +
+      '</div>' +
+    '</div>';
+
+  document.getElementById('againBtn').onclick = () =>
+    startRace(selectedTrackId, selectedCarId, selectedDiff);
+  document.getElementById('menuBtn').onclick = () => setMode('menu');
+}
+
+/* ============================================================
+   МЕНЮ: ТРАССЫ С МАГАЗИНОМ И ВЫБОР
+   ============================================================ */
+function selectTrack(id) {
+  selectedTrackId = id;
+  renderTrackList();
+}
+
+function buyTrack(id, card) {
+  const t = TRACKS.find(x => x.id === id);
+  if (progress.coins >= t.price) {
+    progress.coins -= t.price;
+    progress.owned.push(id);
+    saveProgress();
+    updateCoinsUI();
+    selectTrack(id);
+  } else {
+    card.classList.add('shake');
+    setTimeout(() => card.classList.remove('shake'), 460);
+  }
+}
+
+function renderTrackList() {
+  const list = document.getElementById('trackList');
+  list.innerHTML = '';
+  for (const t of TRACKS) {
+    const owned = progress.owned.includes(t.id);
+    const card = document.createElement('div');
+    card.className = 'track-card' +
+      (t.id === selectedTrackId ? ' selected' : '') +
+      (owned ? '' : ' locked');
+
+    const cnv = document.createElement('canvas');
+    cnv.width = 300; cnv.height = 180;
+    card.appendChild(cnv);
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'track-name';
+    nameEl.textContent = t.name;
+    card.appendChild(nameEl);
+
+    const descEl = document.createElement('div');
+    descEl.className = 'track-desc';
+    descEl.textContent = t.desc;
+    card.appendChild(descEl);
+
+    if (!owned) {
+      const price = document.createElement('div');
+      price.className = 'price';
+      price.textContent = '\u{1F512} ' + t.price + ' \u{1FA99}';
+      card.appendChild(price);
+    }
+
+    card.addEventListener('click', () => {
+      if (progress.owned.includes(t.id)) selectTrack(t.id);
+      else buyTrack(t.id, card);
+    });
+
+    list.appendChild(card);
+    drawTrackPreview(cnv, TRACK_DATA[t.id]);
+  }
+}
+
+function initMenu() {
+  renderTrackList();
+  updateCoinsUI();
+
+  document.querySelectorAll('.car-card').forEach(card => {
+    const id = card.dataset.car;
+    const carDef = CARS.find(c => c.id === id);
+    drawCarPreview(card.querySelector('canvas'), carDef.palette);
+    card.addEventListener('click', () => {
+      document.querySelectorAll('.car-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      selectedCarId = id;
+    });
+  });
+
+  document.querySelectorAll('.diff-list button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.diff-list button').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedDiff = btn.dataset.d;
+    });
+  });
+
+  document.getElementById('startBtn').addEventListener('click', () => {
+    if (!progress.owned.includes(selectedTrackId)) selectedTrackId = 'oval';
+    startRace(selectedTrackId, selectedCarId, selectedDiff);
+  });
+}
+
+/* ============================================================
+   ГЛАВНЫЙ ЦИКЛ
+   ============================================================ */
+let last = performance.now();
+
+function loop(now) {
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.05) dt = 0.05;
+  if (dt <= 0) dt = 0.001;
+
+  /* ---- обновление ---- */
+  if (state.mode === 'countdown') {
+    state.countdown -= dt;
+    if (state.countdown <= 0) {
+      setMode('race');
+      state.flash = 0.9;
+    }
+  }
+
+  if (state.flash > 0) state.flash -= dt;
+
+  if (state.mode === 'race') {
+    updateCar(dt);
+    for (const ai of aiCars) updateAI(ai, dt);
+    resolveCollisions();
+
+    state.raceTime += dt;
+    state.lapTime  += dt;
+
+    checkLap(lastPlayerInfo.near.i);
+
+    /* затухание следов */
+    for (let i = skids.length - 1; i >= 0; i--) {
+      skids[i].life -= dt * 0.35;
+      if (skids[i].life <= 0) skids.splice(i, 1);
+    }
+
+    /* частицы нитро */
+    if (nitroActive) {
+      const c = Math.cos(car.angle), s = Math.sin(car.angle);
+      for (let i = 0; i < 2; i++) {
+        const jx = (Math.random() - 0.5) * 26;
+        const jy = (Math.random() - 0.5) * 26;
+        const col = Math.random() < 0.5 ? 'rgba(140,210,255,0.9)' : 'rgba(255,170,80,0.85)';
+        addParticle(
+          car.x - c * 20 + jx * 0.4 - s * jy * 0.2,
+          car.y - s * 20 + jy * 0.4 + c * jx * 0.2,
+          -c * (140 + Math.random() * 120) + (Math.random() - 0.5) * 60,
+          -s * (140 + Math.random() * 120) + (Math.random() - 0.5) * 60,
+          0.5 + Math.random() * 0.4, col, 1.5 + Math.random() * 2.5
+        );
+      }
+    }
+    updateParticles(dt);
+  }
+
+  nitroFx += ((nitroActive && state.mode === 'race' ? 1 : 0) - nitroFx) * Math.min(1, dt * 8);
+
+  /* ---- рендер ---- */
+  if (currentTrack) {
+    ctx.drawImage(currentTrack.canvas, 0, 0);
+  }
+  drawSkids();
+  drawParticles();
+
+  if (!lastPlayerInfo.onRoad && state.mode !== 'menu') {
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.ellipse(car.x, car.y + 3, 20, 12, car.angle, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  for (const ai of aiCars) {
+    drawCarBody(ai.x, ai.y, ai.angle, ai.palette, false);
+  }
+
+  if (playerCar) {
+    drawCarBody(car.x, car.y, car.angle, playerCar.palette, true);
+    if (nitroActive) drawNitroFlame(car.x, car.y, car.angle);
+  }
+
+  /* виньетка и свечение нитро */
+  ctx.drawImage(vignette, 0, 0);
+  if (nitroFx > 0.02) {
+    ctx.globalAlpha = Math.min(1, nitroFx);
+    ctx.drawImage(nitroGlow, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+
+  if (state.mode !== 'menu') {
+    drawHUD();
+  }
+
+  requestAnimationFrame(loop);
+}
+
+/* ============================================================
+   ИНИЦИАЛИЗАЦИЯ
+   ============================================================ */
+initMenu();
+
+currentTrack = TRACK_DATA[selectedTrackId];
+playerCar = CARS[0];
+setupGrid('normal');
+setMode('menu');
+
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
